@@ -845,6 +845,22 @@ SheetSage2Note sheetsage2_note_from_pitch_duration(int pitch_id, int64_t duratio
 
 std::string events_to_abc(const std::vector<SheetSage2Event> & events, double duration) {
     auto beats = rhythm_rows(events);
+    // The decoded event stream can repeat the same timestamp (or step back)
+    // for successive beat tokens. Those are not beats: a zero median period
+    // then threw "SheetSage2 decoded beats must increase in time" (deterministic
+    // on a real take, 186 s). Keep only strictly increasing beat times so the
+    // grid stays monotonic; a genuinely empty grid still takes the default
+    // fallback below.
+    {
+        std::vector<BeatRow> increasing;
+        increasing.reserve(beats.size());
+        for (const auto & beat : beats) {
+            if (increasing.empty() || beat.time > increasing.back().time + 1.0e-9) {
+                increasing.push_back(beat);
+            }
+        }
+        beats = std::move(increasing);
+    }
     if (beats.size() < 2) {
         return "X:1\nT:\nM:4/4\nL:1/16\nQ:1/4=120\nV: Vocal clef=treble name=\"Vocal Melody\" snm=\"Vocal\"\nV: Ins clef=treble name=\"Ins Melody\" snm=\"Inst.\"\nK:C\nV: Vocal\nZ|\nV: Ins\nZ|\n";
     }
